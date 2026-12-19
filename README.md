@@ -1,6 +1,4 @@
-# Medical Concept Understanding Evaluation for LLMs
-
-Code and Data for paper "Concept-level reliability of largelanguage models in biomedicalinformation processing: Anontology-grounded evaluation"
+# PhenoCLUE - Medical Concept Understanding Evaluation for LLMs
 
 Please uzip data.zip first.
 
