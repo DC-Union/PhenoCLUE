@@ -1,71 +1,69 @@
-# PhenoCLUE - Medical Concept Understanding Evaluation for LLMs
+# PhenoCLUE
 
-Please uzip data.zip first.
+## Install / 安装
 
-4 JSON datasets built around the Human Phenotype Ontology (HPO) for medical NLP tasks.
+```bash
+cd PhenoCLUE
+uv sync
+```
 
----
+## Prepare materials / 准备材料
 
-## 1. `disease_clinical_descriptions_with_noise.json`
+1. **HPO ontology / HPO 本体**: `Data/hp.json`（可用 `--hpo PATH` 指定其他文件）。
+2. **Disease master / 疾病主数据**: `Data/disease_clinical_descriptions_with_noise.json`（可用 `--diseases PATH` 指定其他文件）。
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `database_id` | string | Disease ID, e.g. `"OMIM:619340"` |
-| `disease_name` | string | Disease name |
-| `clinical_description` | string | Original clinical description text |
-| `num_phenotypes` | int | Number of phenotypes |
-| `phenotypes` | array | Structured phenotype list |
-| `noise_diseases` | array | Similar distractor diseases (rank, index, database_id, disease_name, similarity_score) |
-| `clinical_description_replacement` | string | Description with each phenotype label replaced by its `replacement_synonym` |
+If the disease master is missing, prepare `Data/phenotype.hpoa`, `Data/hp.json`, the synonym table under `Data/` and a TeaBERT model, then run:
 
-Each element of `phenotypes`:
+如果缺少疾病主数据，准备上述文件及 TeaBERT 模型后，在 `PhenoCLUE/` 下依次运行：
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `hpo_id` | string | HPO term ID, e.g. `"HP:0011097"` |
-| `label` | string | HPO label |
-| `frequency` | string | Frequency, e.g. `"1/2"`, `"5%"`, or `""` |
-| `onset` / `onset_label` | string | Age of onset (raw / label), often `""` |
-| `qualifier` | string | Qualifier, usually `""` |
-| `aspect` | string | `P` (phenotype), `M`, `I` (inheritance), `C` (course), `H` |
-| `evidence` | string | `PCS`, `TAS`, `IEA` |
-| `replacement_synonym` | string | Synonym used to replace `label` |
-| `dissimilarity_score` | float | 0.0–1.0, dissimilarity between synonym and label |
+```bash
+uv sync --extra prepare
+uv run python -m phenoclue prepare-clinical-descriptions
+uv run python -m phenoclue prepare-synonym-profiles
+uv run python -m phenoclue prepare-noise-diseases --model /path/to/teabert
+```
 
----
+## Build benchmarks / 构建基准
 
-## 2. `hpo_mcq_eval_dataset_lt80.json`
+```bash
+uv run python -m phenoclue build-concept
+uv run python -m phenoclue build-disease
+```
 
-- Each `item`:
+Add `--limit 20` for a quick run. / 快速试跑可加 `--limit 20`。
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `question` | string | Synonym MCQ prompt for a term |
-| `term_id` / `term` | string | Target HPO ID / label |
-| `options` | array | 4 options (see below) |
-| `answer_key` | string | Correct option letter, e.g. `"C"` |
-| `answer_id` | string | HPO ID of the correct option |
+## Evaluate / 评测
 
-Each option: `text`, `type` (`correct` / `token_distractor` / `sibling_distractor` / `random_distractor`), `id`, `source`, `key` (`A`–`D`).
+Use any OpenAI-compatible chat-completions endpoint. Provide the model id with `--model-name`; put the API key in `OPENAI_API_KEY` (or choose another variable with `--api-key-env`); optionally set `OPENAI_BASE_URL` or `--base-url`.
 
----
+支持任意 OpenAI-compatible 接口：用 `--model-name` 指定模型；API key 放在 `OPENAI_API_KEY`（或通过 `--api-key-env` 指定其他环境变量）；接口地址用 `OPENAI_BASE_URL` 或 `--base-url` 指定。
 
-## 3. `hpo_isa_eval_dataset.json`
+```bash
+# Preview without API calls / 预检（不调用 API）
+uv run python -m phenoclue evaluate \
+  --benchmark artifacts/benchmarks/concept_understanding.jsonl \
+  --model-name <model-id> --dry-run
 
-Same structure as #2, but the task is **hypernym selection**:
+# Evaluate / 正式评测
+uv run python -m phenoclue evaluate \
+  --benchmark artifacts/benchmarks/concept_understanding.jsonl \
+  --model-name <model-id> \
+  --base-url <api-base-url> \
+  --output artifacts/results/concept_results.jsonl
+```
 
-- `question` asks for the most accurate *hypernym*
-- Correct option `source` is `parent_distractor`
+For provider-specific request options, pass a JSON object via `--request-kwargs`, e.g. `--request-kwargs '{"temperature": 0}'`.
+如需传递接口特定参数，可用 `--request-kwargs`，例如 `--request-kwargs '{"temperature": 0}'`。
 
-All other fields are identical to #2.
+For the disease benchmark, replace `--benchmark` with `artifacts/benchmarks/phenotype_to_disease.jsonl`.
+疾病推断评测只需将 `--benchmark` 换成 `artifacts/benchmarks/phenotype_to_disease.jsonl`。
 
----
+## Analyze / 分析结果
 
-## 4. `hpo_DefRetrievel_eval_dataset.json`
+```bash
+uv run python -m phenoclue analyze \
+  --results artifacts/results/concept_results.jsonl \
+  --output-dir artifacts/reports
+```
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `context_candidates` | array | Candidate definition docs, each `{id, definition, score}` |
-| `correct_context_order_number` | int | 1-based index of the correct definition |
-| `context_in_prompt` | string | Retrieval prompt embedding the numbered documents |
-
+**Outputs / 输出位置**: `artifacts/benchmarks/`、`artifacts/results/`、`artifacts/reports/`
